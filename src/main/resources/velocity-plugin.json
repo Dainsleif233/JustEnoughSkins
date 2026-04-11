@@ -1,0 +1,11 @@
+{
+  "id": "justenoughskins",
+  "name": "JustEnoughSkins",
+  "version": "${version}",
+  "main": "top.syshub.justEnoughSkins.JustEnoughSkins",
+  "description": "Sign all skin textures.",
+  "url": "syshub.top",
+  "authors": [
+    "Dainsleif"
+  ]
+}
