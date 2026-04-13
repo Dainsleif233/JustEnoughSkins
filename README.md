@@ -24,6 +24,7 @@ Debug = false
 MineSkinApi = "https://api.mineskin.org"
 
 # MineSkin API Key。
+# 前往 https://account.mineskin.org/ 注册获取。
 # 留空也会尝试请求，但更容易受限流影响；填写有效 Key 后通常更稳定。
 # 使用 Cape 必须填写具有对应权限的 Key。
 ApiKey = ""

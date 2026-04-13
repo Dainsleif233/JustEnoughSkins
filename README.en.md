@@ -25,6 +25,7 @@ Debug = false
 MineSkinApi = "https://api.mineskin.org"
 
 # MineSkin API key.
+# Register at https://account.mineskin.org/ to get one.
 # Empty value still works, but requests may hit stricter rate limits.
 # A valid key usually provides more stable quota and permissions.
 # Using Cape requires a key with the required permission.
