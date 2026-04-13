@@ -20,11 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 public class JustEnoughSkins {
-    private static final ExecutorService PROFILE_SIGNER = Executors.newCachedThreadPool(r -> {
-        Thread thread = new Thread(r, "JustEnoughSkins Profile Signer");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ExecutorService PROFILE_SIGNER = Executors.newVirtualThreadPerTaskExecutor();
 
     @Inject
     public static Logger logger;
