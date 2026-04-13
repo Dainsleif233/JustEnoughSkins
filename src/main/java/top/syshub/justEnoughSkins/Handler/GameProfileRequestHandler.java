@@ -6,11 +6,11 @@ import org.json.JSONObject;
 import org.json.JSONTokener;
 import top.syshub.justEnoughSkins.Utils;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.Reader;
-import java.net.IDN;
-import java.net.URI;
-import java.net.URISyntaxException;
+import java.net.*;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -79,11 +79,53 @@ public class GameProfileRequestHandler {
             this.status = Status.SUCCESS;
             return;
         }
+        Utils.debug("sign: try to sign with base64.");
+        signedProperty = signByMojang(getSkinBase64());
+        if (signedProperty != null) {
+            this.resultProfile = signedProperty;
+            this.status = Status.SUCCESS;
+            return;
+        }
         this.status = Status.FAIL;
         Utils.debug("sign: failed.");
     }
 
+    public String getSkinBase64() {
+        URL url;
+        HttpURLConnection connection;
+        try {
+            url = URI.create(this.originUrl).toURL();
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("GET");
+        } catch (final IOException e) {
+            logger.error("Build URL failed: {}", this.originUrl, e);
+            return null;
+        }
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(5000);
+        connection.setRequestProperty("User-Agent", Utils.USER_AGENT);
+
+        try (InputStream inputStream = connection.getInputStream();
+             ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
+
+            byte[] buffer = new byte[4096];
+            int bytesRead;
+            while ((bytesRead = inputStream.read(buffer)) != -1) {
+                outputStream.write(buffer, 0, bytesRead);
+            }
+
+            byte[] imageBytes = outputStream.toByteArray();
+            return Base64.getEncoder().encodeToString(imageBytes);
+        } catch (final IOException e) {
+            logger.error("Read skin failed: {}", this.originUrl, e);
+            return null;
+        } finally {
+            connection.disconnect();
+        }
+    }
+
     private GameProfile.Property signByMojang(String url) {
+        if (url == null) return null;
         try {
             JSONObject requestBody = new JSONObject();
             requestBody.put("name", this.cacheKey);
@@ -92,9 +134,9 @@ public class GameProfileRequestHandler {
 
             HttpRequest request = HttpRequest.newBuilder(URI.create(config.getMineSkinApi() + "/v2/generate"))
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString()))
-                    .setHeader("Content-Type", "application/json")
-                    .setHeader("Authorization", "Bearer " + config.getApiKey())
-                    .setHeader("User-Agent", USER_AGENT)
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + config.getApiKey())
+                    .header("User-Agent", Utils.USER_AGENT)
                     .build();
 
             HttpResponse<byte[]> response = Utils.CLIENT.send(request, HttpResponse.BodyHandlers.ofByteArray());
@@ -244,8 +286,6 @@ public class GameProfileRequestHandler {
             "education.minecraft.net",
             "feedback.minecraft.net"
     );
-
-    private static final String USER_AGENT = "JustEnoughSkins";
 
     public enum Status {
         SUCCESS,

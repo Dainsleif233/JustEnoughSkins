@@ -25,12 +25,14 @@ import static top.syshub.justEnoughSkins.JustEnoughSkins.logger;
 public class Utils {
     private static final String MOJANG_PUBLICKEYS_API = "https://api.minecraftservices.com/publickeys";
 
+    public static final String USER_AGENT = "JustEnoughSkins";
+
     public static final HttpClient CLIENT = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
 
     public static Set<PublicKey> getPublicKeys() throws IOException, InterruptedException, JSONException {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(MOJANG_PUBLICKEYS_API)).GET().build();
+        HttpRequest request = HttpRequest.newBuilder(URI.create(MOJANG_PUBLICKEYS_API)).GET().header("User-Agent", USER_AGENT).build();
         HttpResponse<byte[]> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofByteArray());
         if (response.statusCode() != 200) throw new IOException("HTTP " + response.statusCode());
 
