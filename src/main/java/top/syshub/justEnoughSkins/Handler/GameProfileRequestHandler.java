@@ -21,19 +21,28 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static top.syshub.justEnoughSkins.JustEnoughSkins.config;
 import static top.syshub.justEnoughSkins.JustEnoughSkins.logger;
 import static top.syshub.justEnoughSkins.JustEnoughSkins.publicKeys;
 
 public class GameProfileRequestHandler {
+    private static final ExecutorService CACHE_WRITER = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "JustEnoughSkins Cache Writer");
+        thread.setDaemon(true);
+        return thread;
+    });
+
     private final GameProfile originProfile;
     private final Path dataDirectory;
     private String originUrl;
     private String cacheKey;
 
-    public Status status;
-    public GameProfile.Property resultProfile;
+    public volatile Status status;
+    public volatile GameProfile.Property resultProfile;
 
     public GameProfileRequestHandler(GameProfile originProfile, Path dataDirectory) {
         this.originProfile = originProfile;
@@ -48,8 +57,8 @@ public class GameProfileRequestHandler {
             return;
         }
         if (validate(textures)) {
-            this.status = Status.SUCCESS;
             this.resultProfile = textures;
+            this.status = Status.SUCCESS;
             return;
         }
         if (this.originUrl == null) {
@@ -58,14 +67,14 @@ public class GameProfileRequestHandler {
         }
         GameProfile.Property cache = getCache();
         if (cache != null) {
-            this.status = Status.SUCCESS;
             this.resultProfile = cache;
+            this.status = Status.SUCCESS;
             return;
         }
         GameProfile.Property signedProperty = signByMojang();
         if (signedProperty != null) {
-            this.status = Status.SUCCESS;
             this.resultProfile = signedProperty;
+            this.status = Status.SUCCESS;
             return;
         }
         this.status = Status.FAIL;
@@ -120,10 +129,25 @@ public class GameProfileRequestHandler {
 
     private void saveCache(JSONObject dataJson) {
         Path cachePath = this.dataDirectory.resolve("cache").resolve(this.cacheKey);
+        String cacheContent = dataJson.toString();
+        CACHE_WRITER.execute(() -> {
+            try {
+                Files.createDirectories(cachePath.getParent());
+                Files.writeString(cachePath, cacheContent);
+            } catch (final IOException e) {
+                logger.error("Failed to save cache", e);
+            }
+        });
+    }
+
+    public static void shutdownCacheWriter() {
+        CACHE_WRITER.shutdown();
         try {
-            Files.writeString(cachePath, dataJson.toString());
-        } catch (final IOException e) {
-            logger.error("Failed to save cache", e);
+            if (!CACHE_WRITER.awaitTermination(2, TimeUnit.SECONDS))
+                CACHE_WRITER.shutdownNow();
+        } catch (InterruptedException e) {
+            CACHE_WRITER.shutdownNow();
+            Thread.currentThread().interrupt();
         }
     }
 
