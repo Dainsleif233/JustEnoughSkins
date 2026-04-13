@@ -22,12 +22,14 @@ import java.util.stream.Collectors;
 public class JustEnoughSkins {
     private static final ExecutorService PROFILE_SIGNER = Executors.newVirtualThreadPerTaskExecutor();
 
-    @Inject
     public static Logger logger;
 
     public static Config config;
 
     public static Set<PublicKey> publicKeys;
+
+    @Inject
+    private Logger _logger;
 
     @Inject
     @DataDirectory
@@ -38,16 +40,18 @@ public class JustEnoughSkins {
     @Subscribe
     public void onProxyInitialization(ProxyInitializeEvent event) {
         try {
+            logger = _logger;
+
             config = new Config(dataDirectory);
             config.init();
             config.check();
 
             publicKeys = Utils.getPublicKeys();
-            logger.info("Loaded {} public key(s)", publicKeys.size());
+            logger.info("Loaded {} public key(s).", publicKeys.size());
 
             initialized = true;
             logger.info("JustEnoughSkins loaded!");
-        } catch (Exception e) {
+        } catch (final Exception e) {
             logger.error("Failed to init!", e);
         }
     }
@@ -56,7 +60,7 @@ public class JustEnoughSkins {
     public void onGameProfileRequest(GameProfileRequestEvent event) {
         if (!initialized) return;
         GameProfile originProfile = event.getGameProfile();
-        logger.debug("GameProfileRequest received: {}:{}", event.getUsername(), originProfile.getId().toString());
+        Utils.debug("onGameProfileRequest: received. Name: {}, UUID:{}.", event.getUsername(), originProfile.getId().toString());
         GameProfileRequestHandler handler = new GameProfileRequestHandler(originProfile, dataDirectory);
 
         if (config.shouldTimeout()) {
@@ -64,7 +68,10 @@ public class JustEnoughSkins {
             if (waitForProfileSign(handler))
                 applySignedProfile(event, originProfile, handler);
         } else {
+            long startTime = System.currentTimeMillis();
             handler.sign();
+            long endTime = System.currentTimeMillis();
+            Utils.debug("onGameProfileRequest: signed. Status: {}, cost: {} ms.", handler.status, (endTime - startTime));
             applySignedProfile(event, originProfile, handler);
         }
     }
@@ -79,6 +86,8 @@ public class JustEnoughSkins {
                 return false;
             }
         }
+        if (handler.status == GameProfileRequestHandler.Status.PENDING)
+            logger.warn("Profile sign timeout! Switch to background running.");
         return handler.status != GameProfileRequestHandler.Status.PENDING;
     }
 
@@ -91,7 +100,9 @@ public class JustEnoughSkins {
                             .filter(p -> !p.getName().equals("textures"))
                             .collect(Collectors.toList())
             ).addProperty(handler.resultProfile));
+            Utils.debug("ApplySignedProfile: success.");
         }
+        Utils.debug("ApplySignedProfile: ended.");
     }
 
     @Subscribe
@@ -103,6 +114,7 @@ public class JustEnoughSkins {
 
     @Subscribe
     public void onProxyShutdown(ProxyShutdownEvent event) {
+        if (!initialized) return;
         PROFILE_SIGNER.shutdownNow();
         GameProfileRequestHandler.shutdownCacheWriter();
     }

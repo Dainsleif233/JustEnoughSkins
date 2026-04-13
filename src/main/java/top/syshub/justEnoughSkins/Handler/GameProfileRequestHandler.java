@@ -54,6 +54,7 @@ public class GameProfileRequestHandler {
         GameProfile.Property textures =  this.originProfile.getProperties().stream().filter(property -> property.getName().equals("textures")).findFirst().orElse(null);
         if (textures == null || textures.getValue() == null) {
             this.status = Status.FAIL;
+            Utils.debug("sign: textures or value is null.");
             return;
         }
         if (validate(textures)) {
@@ -63,6 +64,7 @@ public class GameProfileRequestHandler {
         }
         if (this.originUrl == null) {
             this.status = Status.FAIL;
+            Utils.debug("sign: originUrl is null.");
             return;
         }
         GameProfile.Property cache = getCache();
@@ -71,20 +73,21 @@ public class GameProfileRequestHandler {
             this.status = Status.SUCCESS;
             return;
         }
-        GameProfile.Property signedProperty = signByMojang();
+        GameProfile.Property signedProperty = signByMojang(this.originUrl);
         if (signedProperty != null) {
             this.resultProfile = signedProperty;
             this.status = Status.SUCCESS;
             return;
         }
         this.status = Status.FAIL;
+        Utils.debug("sign: failed.");
     }
 
-    private GameProfile.Property signByMojang() {
+    private GameProfile.Property signByMojang(String url) {
         try {
             JSONObject requestBody = new JSONObject();
             requestBody.put("name", this.cacheKey);
-            requestBody.put("url", this.originUrl);
+            requestBody.put("url", url);
             if (config.hasCape()) requestBody.put("cape", config.getCape());
 
             HttpRequest request = HttpRequest.newBuilder(URI.create(config.getMineSkinApi() + "/v2/generate"))
@@ -113,8 +116,9 @@ public class GameProfileRequestHandler {
             JSONObject respJson;
             try (Reader reader = Utils.readResponse(response, false)) {
                 respJson = new JSONObject(new JSONTokener(reader));
+                Utils.debug("signByMojang: response: {}", respJson);
             }
-            JSONObject dataJson = respJson.getJSONObject("skin").getJSONObject("textures").getJSONObject("data");
+            JSONObject dataJson = respJson.getJSONObject("skin").getJSONObject("texture").getJSONObject("data");
             saveCache(dataJson);
             return new GameProfile.Property(
                     "textures",
@@ -129,7 +133,7 @@ public class GameProfileRequestHandler {
 
     private void saveCache(JSONObject dataJson) {
         Path cachePath = this.dataDirectory.resolve("cache").resolve(this.cacheKey);
-        String cacheContent = dataJson.toString();
+        String cacheContent = dataJson.toString(2);
         CACHE_WRITER.execute(() -> {
             try {
                 Files.createDirectories(cachePath.getParent());
@@ -153,6 +157,7 @@ public class GameProfileRequestHandler {
 
     private GameProfile.Property getCache() {
         this.cacheKey = Utils.xxh3(this.originUrl);
+        Utils.debug("getCache: cacheKey: {}.", this.cacheKey);
         Path cachePath = this.dataDirectory.resolve("cache").resolve(this.cacheKey);
         if (Files.exists(cachePath)) {
             try {
@@ -167,10 +172,11 @@ public class GameProfileRequestHandler {
 
     private boolean validate(GameProfile.Property textures) {
         try {
-            JSONObject value = new JSONObject(textures.getValue());
+            JSONObject value = new JSONObject(new String(Base64.getDecoder().decode(textures.getValue()), StandardCharsets.UTF_8));
             String signature = textures.getSignature();
 
             this.originUrl = value.getJSONObject("textures").getJSONObject("SKIN").getString("url");
+            Utils.debug("validate: originUrl: {}.", this.originUrl);
 
             return validateUrl(this.originUrl) && validateSign(textures.getValue(), signature);
         } catch (JSONException ignored) {

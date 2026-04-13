@@ -1,6 +1,9 @@
 package top.syshub.justEnoughSkins;
 
 import com.electronwill.nightconfig.core.file.CommentedFileConfig;
+import com.electronwill.nightconfig.toml.TomlFormat;
+
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -14,18 +17,23 @@ public final class Config {
         this.configPath = dataDirectory.resolve("config.toml");
     }
 
-    public void init() throws Exception {
+    public void init() throws IOException {
         Files.createDirectories(configPath.getParent());
 
-        this.config = CommentedFileConfig.builder(configPath).autosave().sync().build();
+        this.config = CommentedFileConfig.builder(configPath, TomlFormat.instance()).autosave().sync().build();
         this.config.load();
 
+        if (!config.contains("Debug")) config.set("Debug", false);
         if (!config.contains("MineSkinApi")) config.set("MineSkinApi", "https://api.mineskin.org");
         if (!config.contains("ApiKey")) config.set("ApiKey", "");
         if (!config.contains("WaitingTime")) config.set("WaitingTime", 1);
         if (!config.contains("Cape")) config.set("Cape", "");
 
         config.save();
+    }
+
+    public boolean isDebug() {
+        return config.getOrElse("Debug", false);
     }
 
     public String getMineSkinApi() {

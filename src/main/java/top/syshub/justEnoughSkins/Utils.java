@@ -19,6 +19,7 @@ import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.*;
 
+import static top.syshub.justEnoughSkins.JustEnoughSkins.config;
 import static top.syshub.justEnoughSkins.JustEnoughSkins.logger;
 
 public class Utils {
@@ -89,5 +90,10 @@ public class Utils {
         long hash = LongHashFunction.xx3()
                 .hashBytes(input.getBytes(StandardCharsets.UTF_8));
         return String.format("%016x", hash);
+    }
+
+    public static void debug(String format, Object... arguments) {
+        if (config.isDebug())
+            logger.warn(format, arguments);
     }
 }
