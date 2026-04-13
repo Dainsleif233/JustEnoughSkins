@@ -105,8 +105,15 @@ public class GameProfileRequestHandler {
         connection.setReadTimeout(5000);
         connection.setRequestProperty("User-Agent", Utils.USER_AGENT);
 
-        try (InputStream inputStream = connection.getInputStream();
-             ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
+        try (
+                InputStream inputStream = connection.getInputStream();
+                ByteArrayOutputStream outputStream = new ByteArrayOutputStream()
+        ) {
+            String mimeType = connection.getContentType();
+            if (mimeType == null || !mimeType.startsWith("image/")) {
+                logger.error("Content-Type is not image: {}", mimeType);
+                return null;
+            }
 
             byte[] buffer = new byte[4096];
             int bytesRead;
@@ -115,7 +122,9 @@ public class GameProfileRequestHandler {
             }
 
             byte[] imageBytes = outputStream.toByteArray();
-            return Base64.getEncoder().encodeToString(imageBytes);
+            String base64 = "data:" + mimeType + ";base64," + Base64.getEncoder().encodeToString(imageBytes);
+            Utils.debug("getSkinBase64: {}", base64);
+            return base64;
         } catch (final IOException e) {
             logger.error("Read skin failed: {}", this.originUrl, e);
             return null;
