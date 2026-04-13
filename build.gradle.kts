@@ -11,6 +11,10 @@ repositories {
 
 dependencies {
     compileOnly("com.velocitypowered:velocity-api:3.5.0-SNAPSHOT")
+    implementation("com.electronwill.night-config:toml:3.8.4")
+    implementation("com.electronwill.night-config:core:3.8.4")
+    implementation("org.json:json:20231013")
+    implementation("net.openhft:zero-allocation-hashing:0.16")
 }
 
 tasks {

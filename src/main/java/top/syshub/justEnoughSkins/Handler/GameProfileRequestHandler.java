@@ -1,0 +1,225 @@
+package top.syshub.justEnoughSkins.Handler;
+
+import com.velocitypowered.api.util.GameProfile;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.json.JSONTokener;
+import top.syshub.justEnoughSkins.Utils;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.net.IDN;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.*;
+import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+import static top.syshub.justEnoughSkins.JustEnoughSkins.config;
+import static top.syshub.justEnoughSkins.JustEnoughSkins.logger;
+import static top.syshub.justEnoughSkins.JustEnoughSkins.publicKeys;
+
+public class GameProfileRequestHandler {
+    private final GameProfile originProfile;
+    private final Path dataDirectory;
+    private String originUrl;
+    private String cacheKey;
+
+    public Status status;
+    public GameProfile.Property resultProfile;
+
+    public GameProfileRequestHandler(GameProfile originProfile, Path dataDirectory) {
+        this.originProfile = originProfile;
+        this.dataDirectory = dataDirectory;
+        this.status = Status.PENDING;
+    }
+
+    public void sign() {
+        GameProfile.Property textures =  this.originProfile.getProperties().stream().filter(property -> property.getName().equals("textures")).findFirst().orElse(null);
+        if (textures == null || textures.getValue() == null) {
+            this.status = Status.FAIL;
+            return;
+        }
+        if (validate(textures)) {
+            this.status = Status.SUCCESS;
+            this.resultProfile = textures;
+            return;
+        }
+        if (this.originUrl == null) {
+            this.status = Status.FAIL;
+            return;
+        }
+        GameProfile.Property cache = getCache();
+        if (cache != null) {
+            this.status = Status.SUCCESS;
+            this.resultProfile = cache;
+            return;
+        }
+        GameProfile.Property signedProperty = signByMojang();
+        if (signedProperty != null) {
+            this.status = Status.SUCCESS;
+            this.resultProfile = signedProperty;
+            return;
+        }
+        this.status = Status.FAIL;
+    }
+
+    private GameProfile.Property signByMojang() {
+        try {
+            JSONObject requestBody = new JSONObject();
+            requestBody.put("name", this.cacheKey);
+            requestBody.put("url", this.originUrl);
+            if (config.hasCape()) requestBody.put("cape", config.getCape());
+
+            HttpRequest request = HttpRequest.newBuilder(URI.create(config.getMineSkinApi() + "/v2/generate"))
+                    .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString()))
+                    .setHeader("Content-Type", "application/json")
+                    .setHeader("Authorization", "Bearer " + config.getApiKey())
+                    .setHeader("User-Agent", USER_AGENT)
+                    .build();
+
+            HttpResponse<byte[]> response = Utils.CLIENT.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() != 200) {
+                try (Reader reader = Utils.readResponse(response, true)) {
+                    JSONObject errorJson = new JSONObject(new JSONTokener(reader));
+                    errorJson.getJSONArray("errors").forEach(o -> {
+                        JSONObject error = (JSONObject) o;
+                        logger.error("Api error: {}", error.getString("message"));
+                    });
+                    errorJson.getJSONArray("warnings").forEach(o -> {
+                        JSONObject warning = (JSONObject) o;
+                        logger.warn("Api warning: {}", warning.getString("message"));
+                    });
+                }
+                throw new IOException("HTTP " + response.statusCode());
+            }
+
+            JSONObject respJson;
+            try (Reader reader = Utils.readResponse(response, false)) {
+                respJson = new JSONObject(new JSONTokener(reader));
+            }
+            JSONObject dataJson = respJson.getJSONObject("skin").getJSONObject("textures").getJSONObject("data");
+            saveCache(dataJson);
+            return new GameProfile.Property(
+                    "textures",
+                    dataJson.getString("value"),
+                    dataJson.getString("signature")
+            );
+        } catch (final IOException | InterruptedException | JSONException e) {
+            logger.error("Failed to sign by Mojang API", e);
+        }
+        return null;
+    }
+
+    private void saveCache(JSONObject dataJson) {
+        Path cachePath = this.dataDirectory.resolve("cache").resolve(this.cacheKey);
+        try {
+            Files.writeString(cachePath, dataJson.toString());
+        } catch (final IOException e) {
+            logger.error("Failed to save cache", e);
+        }
+    }
+
+    private GameProfile.Property getCache() {
+        this.cacheKey = Utils.xxh3(this.originUrl);
+        Path cachePath = this.dataDirectory.resolve("cache").resolve(this.cacheKey);
+        if (Files.exists(cachePath)) {
+            try {
+                JSONObject cacheJson = new JSONObject(Files.readString(cachePath));
+                return new GameProfile.Property("textures", cacheJson.getString("value"), cacheJson.getString("signature"));
+            } catch (final IOException | JSONException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private boolean validate(GameProfile.Property textures) {
+        try {
+            JSONObject value = new JSONObject(textures.getValue());
+            String signature = textures.getSignature();
+
+            this.originUrl = value.getJSONObject("textures").getJSONObject("SKIN").getString("url");
+
+            return validateUrl(this.originUrl) && validateSign(textures.getValue(), signature);
+        } catch (JSONException ignored) {
+            return false;
+        }
+    }
+
+    private boolean validateUrl(String url) {
+        final URI uri;
+
+        try {
+            uri = new URI(url).normalize();
+        } catch (final URISyntaxException ignored) {
+            return false;
+        }
+
+        final String scheme = uri.getScheme();
+        if (scheme == null || !ALLOWED_SCHEMES.contains(scheme)) return false;
+
+        final String domain = uri.getHost();
+        if (domain == null) return false;
+        final String decodedDomain = IDN.toUnicode(domain);
+        final String lowerCaseDomain = decodedDomain.toLowerCase(Locale.ROOT);
+        if (!lowerCaseDomain.equals(decodedDomain)) return false;
+
+        return isDomainOnList(decodedDomain, ALLOWED_DOMAINS) && !isDomainOnList(decodedDomain, BLOCKED_DOMAINS);
+    }
+
+    private boolean validateSign(String texturesValue, String texturesSignature) {
+        for (PublicKey publicKey : publicKeys) {
+            try {
+                Signature signature = Signature.getInstance("SHA1withRSA");
+                signature.initVerify(publicKey);
+
+                signature.update(texturesValue.getBytes(StandardCharsets.UTF_8));
+                byte[] sigBytes = Base64.getDecoder().decode(texturesSignature);
+
+                if (signature.verify(sigBytes)) return true;
+            } catch (final NoSuchAlgorithmException | InvalidKeyException | SignatureException ignored) {}
+        }
+        return false;
+    }
+
+    private static boolean isDomainOnList(final String domain, final List<String> list) {
+        for (final String entry : list) {
+            if (domain.endsWith(entry)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final Set<String> ALLOWED_SCHEMES = Set.of(
+            "http",
+            "https"
+    );
+
+    private static final List<String> ALLOWED_DOMAINS = List.of(
+            ".minecraft.net",
+            ".mojang.com"
+    );
+
+    private static final List<String> BLOCKED_DOMAINS = List.of(
+            "bugs.mojang.com",
+            "education.minecraft.net",
+            "feedback.minecraft.net"
+    );
+
+    private static final String USER_AGENT = "JustEnoughSkins";
+
+    public enum Status {
+        SUCCESS,
+        FAIL,
+        PENDING
+    }
+}
