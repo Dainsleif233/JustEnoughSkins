@@ -77,7 +77,7 @@ public class JustEnoughSkins {
     }
 
     private boolean waitForProfileSign(GameProfileRequestHandler handler) {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(config.getWaitingTime());
+        long deadline = System.nanoTime() + (long) (config.getWaitingTime() * TimeUnit.SECONDS.toNanos(1));
         while (handler.status == GameProfileRequestHandler.Status.PENDING && System.nanoTime() < deadline) {
             try {
                 TimeUnit.MILLISECONDS.sleep(10);

@@ -26,7 +26,7 @@ public final class Config {
         if (!config.contains("Debug")) config.set("Debug", false);
         if (!config.contains("MineSkinApi")) config.set("MineSkinApi", "https://api.mineskin.org");
         if (!config.contains("ApiKey")) config.set("ApiKey", "");
-        if (!config.contains("WaitingTime")) config.set("WaitingTime", 1);
+        if (!config.contains("WaitingTime")) config.set("WaitingTime", 3.0);
         if (!config.contains("Cape")) config.set("Cape", "");
 
         config.save();
@@ -53,11 +53,12 @@ public final class Config {
     }
 
     public boolean shouldTimeout() {
-        return config.getOrElse("WaitingTime", 1) > 0;
+        return getWaitingTime() > 0;
     }
 
-    public int getWaitingTime() {
-        return config.getOrElse("WaitingTime", 1);
+    public double getWaitingTime() {
+        Number waitingTime = config.getOrElse("WaitingTime", 3.0);
+        return waitingTime.doubleValue();
     }
 
     public void reload() {
