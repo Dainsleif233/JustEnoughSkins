@@ -6,6 +6,7 @@ import com.electronwill.nightconfig.toml.TomlFormat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static top.syshub.justEnoughSkins.JustEnoughSkins.logger;
 
@@ -28,6 +29,8 @@ public final class Config {
         if (!config.contains("ApiKey")) config.set("ApiKey", "");
         if (!config.contains("WaitingTime")) config.set("WaitingTime", 3.0);
         if (!config.contains("Cape")) config.set("Cape", "");
+        if (!config.contains("AllowedSchemes")) config.set("AllowedSchemes", List.of("https"));
+        if (!config.contains("AllowedDomains")) config.set("AllowedDomains", List.of());
 
         config.save();
     }
@@ -59,6 +62,14 @@ public final class Config {
     public double getWaitingTime() {
         Number waitingTime = config.getOrElse("WaitingTime", 3.0);
         return waitingTime.doubleValue();
+    }
+
+    public List<String> getAllowedSchemes() {
+        return config.getOrElse("AllowedSchemes", List.of("https"));
+    }
+
+    public List<String> getAllowedDomains() {
+        return config.getOrElse("AllowedDomains", List.of());
     }
 
     public void reload() {

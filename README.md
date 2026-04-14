@@ -39,7 +39,26 @@ WaitingTime = 3.0
 # 留空：不请求披风；非空：会把该值作为 cape 字段发送给 MineSkin。
 # 需要 MineSkin API Key 支持对应披风能力，否则可能生成失败。
 Cape = ""
+
+# 允许用于重新签名的原始皮肤 URL 协议。
+# 默认只允许 https。
+AllowedSchemes = ["https"]
+
+# 允许用于重新签名的原始皮肤 URL 域名。
+# 只有协议和域名都在白名单内时，插件才会下载皮肤并提交给 MineSkin。
+# 域名需要精确匹配，例如 ["textures.minecraft.net"]。
+# 留空时不会重新签名任何未签名或签名无效的外部皮肤 URL。
+AllowedDomains = []
 ```
+
+## URL 白名单
+
+已有 Mojang 有效签名的材质仍会直接放行。只有当材质未签名或签名无效、需要重新签名时，插件才会检查原始皮肤 URL 是否同时满足：
+
+- URL 协议在 `AllowedSchemes` 中。
+- URL 域名在 `AllowedDomains` 中。
+
+不满足白名单的 URL 会被拒绝，不会下载，也不会提交给 MineSkin。
 
 ## 缓存
 

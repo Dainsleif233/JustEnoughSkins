@@ -17,10 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.*;
-import java.util.Base64;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -67,6 +64,11 @@ public class GameProfileRequestHandler {
             Utils.debug("sign: originUrl is null.");
             return;
         }
+        if (!isAllowedUrl(this.originUrl)) {
+            this.status = Status.FAIL;
+            logger.warn("Url is not allowed: {}", this.originUrl);
+            return;
+        }
         GameProfile.Property cache = getCache();
         if (cache != null) {
             this.resultProfile = cache;
@@ -80,7 +82,7 @@ public class GameProfileRequestHandler {
             return;
         }
         Utils.debug("sign: try to sign with base64.");
-        signedProperty = signByMojang(getSkinBase64());
+        signedProperty = signByMojang(getSkinBase64(this.originUrl));
         if (signedProperty != null) {
             this.resultProfile = signedProperty;
             this.status = Status.SUCCESS;
@@ -90,15 +92,28 @@ public class GameProfileRequestHandler {
         Utils.debug("sign: failed.");
     }
 
-    public String getSkinBase64() {
-        URL url;
+    private static boolean isAllowedUrl(String url) {
+        List<String> schemes = config.getAllowedSchemes();
+        List<String> domains = config.getAllowedDomains();
+        
+        final URI uri;
+        try {
+            uri = URI.create(url);
+        } catch (final IllegalArgumentException ignored) {
+            return false;
+        }
+
+        return schemes.contains(uri.getScheme()) && domains.contains(uri.getHost());
+    }
+
+    private static String getSkinBase64(String urlStr) {
         HttpURLConnection connection;
         try {
-            url = URI.create(this.originUrl).toURL();
+            URL url = URI.create(urlStr).toURL();
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
         } catch (final IOException e) {
-            logger.error("Build URL failed: {}", this.originUrl, e);
+            logger.error("Build URL failed: {}", urlStr, e);
             return null;
         }
         connection.setConnectTimeout(5000);
@@ -126,7 +141,7 @@ public class GameProfileRequestHandler {
             Utils.debug("getSkinBase64: {}", base64);
             return base64;
         } catch (final IOException e) {
-            logger.error("Read skin failed: {}", this.originUrl, e);
+            logger.error("Read skin failed: {}", urlStr, e);
             return null;
         } finally {
             connection.disconnect();
@@ -235,7 +250,7 @@ public class GameProfileRequestHandler {
         }
     }
 
-    private boolean validateUrl(String url) {
+    private static boolean validateUrl(String url) {
         final URI uri;
 
         try {
@@ -256,7 +271,7 @@ public class GameProfileRequestHandler {
         return isDomainOnList(decodedDomain, ALLOWED_DOMAINS) && !isDomainOnList(decodedDomain, BLOCKED_DOMAINS);
     }
 
-    private boolean validateSign(String texturesValue, String texturesSignature) {
+    private static boolean validateSign(String texturesValue, String texturesSignature) {
         if (texturesSignature == null) return false;
         for (PublicKey publicKey : publicKeys) {
             try {
@@ -273,11 +288,7 @@ public class GameProfileRequestHandler {
     }
 
     private static boolean isDomainOnList(final String domain, final List<String> list) {
-        for (final String entry : list) {
-            if (domain.endsWith(entry)) {
-                return true;
-            }
-        }
+        for (final String entry : list) if (domain.endsWith(entry)) return true;
         return false;
     }
 

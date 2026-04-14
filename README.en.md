@@ -42,7 +42,28 @@ WaitingTime = 3.0
 # Non-empty value: send it as the cape field to MineSkin.
 # The MineSkin API key must support the requested cape capability, otherwise generation may fail.
 Cape = ""
+
+# URL schemes allowed for original skin URLs that need re-signing.
+# By default, only https is allowed.
+AllowedSchemes = ["https"]
+
+# URL domains allowed for original skin URLs that need re-signing.
+# The plugin downloads the skin and sends it to MineSkin only when both the scheme and domain are allowed.
+# Domains must match exactly, for example ["textures.minecraft.net"].
+# Empty list means no unsigned or invalid external skin URL will be re-signed.
+AllowedDomains = []
 ```
+
+## URL Allowlist
+
+Textures with valid Mojang signatures are still accepted as is. The allowlist is checked only when a texture is unsigned or has an invalid signature and needs to be re-signed.
+
+The original skin URL must satisfy both rules:
+
+- Its scheme is listed in `AllowedSchemes`.
+- Its domain is listed in `AllowedDomains`.
+
+URLs outside the allowlist are rejected. They are not downloaded and are not submitted to MineSkin.
 
 ## Cache
 
