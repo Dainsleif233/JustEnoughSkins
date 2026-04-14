@@ -230,7 +230,7 @@ public class GameProfileRequestHandler {
             Utils.debug("validate: originUrl: {}.", this.originUrl);
 
             return validateUrl(this.originUrl) && validateSign(textures.getValue(), signature);
-        } catch (JSONException ignored) {
+        } catch (final IllegalArgumentException | JSONException ignored) {
             return false;
         }
     }
@@ -257,6 +257,7 @@ public class GameProfileRequestHandler {
     }
 
     private boolean validateSign(String texturesValue, String texturesSignature) {
+        if (texturesSignature == null) return false;
         for (PublicKey publicKey : publicKeys) {
             try {
                 Signature signature = Signature.getInstance("SHA1withRSA");
@@ -266,7 +267,7 @@ public class GameProfileRequestHandler {
                 byte[] sigBytes = Base64.getDecoder().decode(texturesSignature);
 
                 if (signature.verify(sigBytes)) return true;
-            } catch (final NoSuchAlgorithmException | InvalidKeyException | SignatureException ignored) {}
+            } catch (final NoSuchAlgorithmException | InvalidKeyException | SignatureException | IllegalArgumentException ignored) {}
         }
         return false;
     }
